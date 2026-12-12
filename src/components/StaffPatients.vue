@@ -19,6 +19,7 @@ const patientEditorSnapshot = ref('')
 const selectedId = ref('')
 const activeTab = ref('visits')
 const visitFormOpen = ref(false)
+const epicrisisFormOpen = ref(false)
 const examFormOpen = ref(false)
 const noteFormOpen = ref(false)
 const portalUsername = ref('')
@@ -33,8 +34,24 @@ const blankPatient = () => ({
   allergies: '', chronicConditions: '', currentMedications: '', donor: 'Не указано', status: 'Активен', notes: '',
 })
 const patientForm = reactive(blankPatient())
-const visitDraft = reactive({ date: new Date().toISOString().slice(0,10), time: '', physician: '', reason: '', diagnosis: '', treatment: '', vitals: '', notes: '' })
-const examDraft = reactive({ title: '', date: new Date().toISOString().slice(0,10), text: '' })
+function localDateInput(value = new Date()) {
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+}
+const blankVisitDraft = () => ({
+  date: localDateInput(), time: '', visitType: 'Первичный приём', department: 'Приёмное отделение', physician: '',
+  reason: '', complaints: '', anamnesis: '', medicalHistory: '', allergies: '', objectiveStatus: '',
+  bloodPressure: '', pulse: '', temperature: '', respiratoryRate: '', oxygenSaturation: '', height: '', weight: '',
+  diagnosis: '', examinations: '', treatment: '', recommendations: '', followUpDate: '', notes: '',
+})
+const visitDraft = reactive(blankVisitDraft())
+const blankEpicrisisDraft = () => ({
+  title: '', date: localDateInput(), admissionDate: '', dischargeDate: '', department: 'Приёмное отделение', physician: '',
+  admissionDiagnosis: '', finalDiagnosis: '', complaints: '', historyOfPresentIllness: '', medicalHistory: '',
+  objectiveStatus: '', vitalSigns: '', examinations: '', treatmentCourse: '', conditionAtDischarge: '',
+  outcome: 'Выписан', recommendations: '', notes: '',
+})
+const epicrisisDraft = reactive(blankEpicrisisDraft())
+const examDraft = reactive({ title: '', date: localDateInput(), text: '' })
 const noteDraft = reactive({ type: 'Обычная', author: 'Сотрудник', text: '' })
 
 const filtered = computed(() => {
@@ -82,6 +99,11 @@ function remove(patient) { if (confirm(`Удалить карту «${patient.na
 function openRecord(patient) {
   selectedId.value = patient.id
   activeTab.value = 'visits'
+  visitFormOpen.value = false
+  epicrisisFormOpen.value = false
+  examFormOpen.value = false
+  Object.assign(visitDraft, blankVisitDraft())
+  Object.assign(epicrisisDraft, blankEpicrisisDraft())
   portalCredentials.value = null
   portalUsername.value = ''
   portalLinkUsername.value = ''
@@ -94,10 +116,53 @@ function closeRecord() {
   document.body.classList.remove('recordOpen')
 }
 function submitVisit() {
-  if(!selected.value) return
-  addVisit({ patientId:selected.value.id, ...visitDraft })
-  Object.assign(visitDraft,{date:new Date().toISOString().slice(0,10),time:'',physician:'',reason:'',diagnosis:'',treatment:'',vitals:'',notes:''})
-  visitFormOpen.value=false; emit('toast','Визит зарегистрирован')
+  if (!selected.value) return
+  if (!visitDraft.reason.trim() || !visitDraft.physician.trim()) {
+    emit('toast', 'Укажите причину обращения и специалиста')
+    return
+  }
+  addVisit({ patientId: selected.value.id, ...visitDraft })
+  Object.assign(visitDraft, blankVisitDraft())
+  visitFormOpen.value = false
+  emit('toast', 'Приём зарегистрирован по медицинскому шаблону')
+}
+
+function epicrisisSections(doc) {
+  return [
+    ['Диагноз при поступлении', doc.admissionDiagnosis],
+    ['Заключительный диагноз', doc.finalDiagnosis],
+    ['Жалобы при поступлении', doc.complaints],
+    ['Анамнез заболевания', doc.historyOfPresentIllness],
+    ['Анамнез жизни', doc.medicalHistory],
+    ['Объективный статус', doc.objectiveStatus],
+    ['Показатели при осмотре', doc.vitalSigns],
+    ['Проведённые исследования', doc.examinations],
+    ['Проведённое лечение', doc.treatmentCourse],
+    ['Состояние при выписке', doc.conditionAtDischarge],
+    ['Рекомендации', doc.recommendations],
+    ['Дополнительные заметки', doc.notes],
+  ].filter(([, value]) => String(value || '').trim())
+}
+
+function submitEpicrisis() {
+  if (!selected.value) return
+  if (!epicrisisDraft.finalDiagnosis.trim() || !epicrisisDraft.conditionAtDischarge.trim()) {
+    emit('toast', 'Заполните заключительный диагноз и состояние при выписке')
+    return
+  }
+  const patientName = selected.value.name
+  const title = epicrisisDraft.title.trim() || `Выписной эпикриз — ${patientName}`
+  const text = epicrisisSections(epicrisisDraft).map(([label, value]) => `${label}:\n${value}`).join('\n\n')
+  addDocument('epicrisis', {
+    patientId: selected.value.id,
+    ...epicrisisDraft,
+    title,
+    text,
+    author: currentActor(),
+  })
+  Object.assign(epicrisisDraft, blankEpicrisisDraft())
+  epicrisisFormOpen.value = false
+  emit('toast', 'Структурированный эпикриз сохранён в медицинскую карту')
 }
 function submitExam() {
   if(!selected.value) return
@@ -207,8 +272,12 @@ function publishVisitToPortal(visit) {
     title:visit.reason || 'Медицинский визит',
     subtitle:`${formatDate(visit.date)}${visit.physician ? ` • ${visit.physician}` : ''}`,
     content:{
-      date:visit.date,time:visit.time,physician:visit.physician,reason:visit.reason,
-      diagnosis:visit.diagnosis,treatment:visit.treatment,vitals:visit.vitals,notes:visit.notes,
+      date:visit.date,time:visit.time,visitType:visit.visitType,department:visit.department,physician:visit.physician,
+      reason:visit.reason,complaints:visit.complaints,anamnesis:visit.anamnesis,medicalHistory:visit.medicalHistory,
+      allergies:visit.allergies,objectiveStatus:visit.objectiveStatus,bloodPressure:visit.bloodPressure,pulse:visit.pulse,
+      temperature:visit.temperature,respiratoryRate:visit.respiratoryRate,oxygenSaturation:visit.oxygenSaturation,
+      height:visit.height,weight:visit.weight,vitals:visit.vitals,diagnosis:visit.diagnosis,examinations:visit.examinations,
+      treatment:visit.treatment,recommendations:visit.recommendations,followUpDate:visit.followUpDate,notes:visit.notes,
     },
     author:currentActor(),
   })
@@ -241,7 +310,11 @@ function publishEpicrisisToPortal(doc) {
     sourceId:doc.id,
     title:doc.title,
     subtitle:`Эпикриз • ${formatDate(doc.date)}`,
-    content:{date:doc.date,text:doc.text,summary:doc.text},
+    content:{
+      date:doc.date,admissionDate:doc.admissionDate,dischargeDate:doc.dischargeDate,department:doc.department,
+      physician:doc.physician,outcome:doc.outcome,text:doc.text,
+      sections:epicrisisSections(doc).map(([label, text]) => ({label, text})),
+    },
     author:currentActor(),
   })
   if (result?.error === 'account_missing') emit('toast','Сначала создайте или привяжите кабинет пациента')
@@ -384,11 +457,83 @@ onBeforeUnmount(() => clearInterval(prescriptionTimer))
           <main class="patientRecordMain">
             <nav class="patientRecordTabs"><button :class="{active:activeTab==='visits'}" @click="activeTab='visits'">Визиты <b>{{ visits.length }}</b></button><button :class="{active:activeTab==='research'}" @click="activeTab='research'">Обследования <b>{{ research.length }}</b></button><button :class="{active:activeTab==='epicrisis'}" @click="activeTab='epicrisis'">Эпикризы <b>{{ epicrisis.length }}</b></button><button :class="{active:activeTab==='prescriptions'}" @click="activeTab='prescriptions'">Рецепты <b>{{ prescriptions.length }}</b></button><button :class="{active:activeTab==='receipts'}" @click="activeTab='receipts'">Чеки <b>{{ receipts.length }}</b></button><button :class="{active:activeTab==='notes'}" @click="activeTab='notes'">Пометки <b>{{ patientNotes.length }}</b></button><button :class="{active:activeTab==='portal'}" @click="activeTab='portal'">Кабинет <b>{{ portalItems.length }}</b></button></nav>
 
-            <section v-if="activeTab==='visits'" class="recordTabPanel"><header><div><small>ИСТОРИЯ</small><h3>Визиты</h3></div><button class="staffSecondary" @click="visitFormOpen=!visitFormOpen">＋ Добавить</button></header><form v-if="visitFormOpen" class="inlineRecordForm" @submit.prevent="submitVisit"><div class="editorGrid"><label>Дата<input v-model="visitDraft.date" type="date" required /></label><label>Время<input v-model="visitDraft.time" type="time" /></label><label>Специалист<input v-model="visitDraft.physician" /></label><label>Причина обращения<input v-model="visitDraft.reason" /></label><label class="span2">Диагноз<textarea v-model="visitDraft.diagnosis" rows="2"></textarea></label><label class="span2">Лечение / назначения<textarea v-model="visitDraft.treatment" rows="2"></textarea></label><label class="span2">Показатели / vitals<input v-model="visitDraft.vitals" placeholder="АД, пульс, температура..." /></label><label class="span2">Заметки<textarea v-model="visitDraft.notes" rows="2"></textarea></label></div><button class="staffPrimary">Сохранить визит</button></form><div v-if="visits.length" class="medicalTimeline"><article v-for="visit in visits" :key="visit.id"><span class="timelineDot"></span><div><small>{{ formatDate(visit.date) }} {{ visit.time }} • {{ visit.physician || 'Специалист не указан' }}</small><h4>{{ visit.reason || 'Медицинский визит' }}</h4><p v-if="visit.diagnosis"><b>Диагноз:</b> {{ visit.diagnosis }}</p><p v-if="visit.treatment"><b>Назначения:</b> {{ visit.treatment }}</p><p v-if="visit.vitals"><b>Показатели:</b> {{ visit.vitals }}</p><p v-if="visit.notes">{{ visit.notes }}</p></div><div class="recordItemActions"><button class="sendPortal" :disabled="portalPublished('visit',visit.id)" @click="publishVisitToPortal(visit)">{{ portalPublished('visit',visit.id) ? 'Отправлено' : 'В кабинет' }}</button><button @click="deleteVisit(visit.id)">×</button></div></article></div><div v-else class="recordTabEmpty">Визитов пока нет — создайте первый.</div></section>
+            <section v-if="activeTab==='visits'" class="recordTabPanel">
+              <header><div><small>ИСТОРИЯ И ОСМОТР</small><h3>Приёмы и визиты</h3></div><button class="staffSecondary" @click="visitFormOpen=!visitFormOpen">＋ Заполнить приём</button></header>
+              <form v-if="visitFormOpen" class="inlineRecordForm medicalTemplateForm" @submit.prevent="submitVisit">
+                <div class="medicalTemplateIntro"><span>КАРТА ПРИЁМА</span><b>Структурированная запись осмотра</b><small>Заполните основные сведения, жалобы, анамнез, объективный статус, диагноз и план.</small></div>
+                <section class="medicalTemplateSection"><h4>01 · Данные приёма</h4><div class="editorGrid">
+                  <label>Дата приёма<input v-model="visitDraft.date" type="date" required /></label><label>Время<input v-model="visitDraft.time" type="time" /></label>
+                  <label>Тип приёма<select v-model="visitDraft.visitType"><option>Первичный приём</option><option>Повторный приём</option><option>Экстренный осмотр</option><option>Контрольный осмотр</option></select></label>
+                  <label>Отделение<input v-model="visitDraft.department" placeholder="Например: хирургия" /></label>
+                  <label>Врач / специалист<input v-model="visitDraft.physician" required /></label><label>Причина обращения<input v-model="visitDraft.reason" required /></label>
+                </div></section>
+                <section class="medicalTemplateSection"><h4>02 · Жалобы и анамнез</h4><div class="editorGrid">
+                  <label class="span2">Жалобы пациента<textarea v-model="visitDraft.complaints" rows="3" placeholder="Основные жалобы, начало и характер симптомов"></textarea></label>
+                  <label class="span2">Анамнез настоящего заболевания<textarea v-model="visitDraft.anamnesis" rows="3" placeholder="Развитие текущего состояния, обстоятельства обращения"></textarea></label>
+                  <label class="span2">Анамнез жизни и сопутствующие сведения<textarea v-model="visitDraft.medicalHistory" rows="3"></textarea></label>
+                  <label class="span2">Аллергии / непереносимость<textarea v-model="visitDraft.allergies" rows="2" placeholder="Указать известные реакции или «не указаны»"></textarea></label>
+                </div></section>
+                <section class="medicalTemplateSection"><h4>03 · Объективный статус и показатели</h4><div class="editorGrid">
+                  <label class="span2">Объективный осмотр<textarea v-model="visitDraft.objectiveStatus" rows="3" placeholder="Общее состояние, сознание, результаты осмотра по системам"></textarea></label>
+                  <label>Артериальное давление<input v-model="visitDraft.bloodPressure" placeholder="120/80 мм рт. ст." /></label><label>Пульс<input v-model="visitDraft.pulse" placeholder="уд/мин" /></label>
+                  <label>Температура<input v-model="visitDraft.temperature" placeholder="°C" /></label><label>Частота дыхания<input v-model="visitDraft.respiratoryRate" placeholder="в мин" /></label>
+                  <label>SpO₂<input v-model="visitDraft.oxygenSaturation" placeholder="%" /></label><label>Рост / вес<input v-model="visitDraft.height" placeholder="Рост, см" /></label>
+                  <label>Вес, кг<input v-model="visitDraft.weight" placeholder="кг" /></label>
+                </div></section>
+                <section class="medicalTemplateSection"><h4>04 · Заключение и план</h4><div class="editorGrid">
+                  <label class="span2">Предварительный / клинический диагноз<textarea v-model="visitDraft.diagnosis" rows="3"></textarea></label>
+                  <label class="span2">Назначенные обследования<textarea v-model="visitDraft.examinations" rows="3"></textarea></label>
+                  <label class="span2">Проведённое лечение / назначения<textarea v-model="visitDraft.treatment" rows="3"></textarea></label>
+                  <label class="span2">Рекомендации пациенту<textarea v-model="visitDraft.recommendations" rows="3"></textarea></label>
+                  <label>Дата повторного визита<input v-model="visitDraft.followUpDate" type="date" /></label>
+                  <label class="span2">Дополнительные заметки<textarea v-model="visitDraft.notes" rows="2"></textarea></label>
+                </div></section>
+                <div class="medicalTemplateActions"><small>Запись будет добавлена в историю выбранного пациента.</small><button class="staffPrimary">Сохранить приём</button></div>
+              </form>
+              <div v-if="visits.length" class="medicalTimeline"><article v-for="visit in visits" :key="visit.id"><span class="timelineDot"></span><div>
+                <small>{{ formatDate(visit.date) }} {{ visit.time }} • {{ visit.visitType || 'Приём' }} • {{ visit.physician || 'Специалист не указан' }}</small><h4>{{ visit.reason || 'Медицинский визит' }}</h4>
+                <p v-if="visit.complaints"><b>Жалобы:</b> {{ visit.complaints }}</p><p v-if="visit.anamnesis"><b>Анамнез:</b> {{ visit.anamnesis }}</p>
+                <p v-if="visit.objectiveStatus"><b>Объективный статус:</b> {{ visit.objectiveStatus }}</p><p v-if="visit.diagnosis"><b>Диагноз:</b> {{ visit.diagnosis }}</p>
+                <p v-if="visit.examinations"><b>Обследования:</b> {{ visit.examinations }}</p><p v-if="visit.treatment"><b>Лечение:</b> {{ visit.treatment }}</p>
+                <p v-if="visit.recommendations"><b>Рекомендации:</b> {{ visit.recommendations }}</p><p v-if="visit.notes">{{ visit.notes }}</p>
+                <div class="visitVitalsChips"><span v-if="visit.bloodPressure">АД: {{ visit.bloodPressure }}</span><span v-if="visit.pulse">Пульс: {{ visit.pulse }}</span><span v-if="visit.temperature">Температура: {{ visit.temperature }}</span><span v-if="visit.oxygenSaturation">SpO₂: {{ visit.oxygenSaturation }}</span></div>
+              </div><div class="recordItemActions"><button class="sendPortal" :disabled="portalPublished('visit',visit.id)" @click="publishVisitToPortal(visit)">{{ portalPublished('visit',visit.id) ? 'Отправлено' : 'В кабинет' }}</button><button @click="deleteVisit(visit.id)">×</button></div></article></div><div v-else class="recordTabEmpty">Приёмов пока нет — заполните первый шаблон.</div>
+            </section>
 
             <section v-if="activeTab==='research'" class="recordTabPanel"><header><div><small>ДИАГНОСТИКА</small><h3>Обследования и исследования</h3></div><button class="staffSecondary" @click="examFormOpen=!examFormOpen">＋ Добавить</button></header><form v-if="examFormOpen" class="inlineRecordForm" @submit.prevent="submitExam"><div class="editorGrid"><label>Название<input v-model="examDraft.title" required /></label><label>Дата<input v-model="examDraft.date" type="date" required /></label><label class="span2">Результат / заключение<textarea v-model="examDraft.text" rows="5" required></textarea></label></div><button class="staffPrimary">Сохранить обследование</button></form><div class="recordDocList" v-if="research.length"><article v-for="doc in research" :key="doc.id"><div><small>{{ formatDate(doc.date) }}</small><h4>{{ doc.title }}</h4><p>{{ doc.text }}</p></div><div class="recordItemActions"><button class="sendPortal" :disabled="portalPublished('research',doc.id)" @click="publishResearchToPortal(doc)">{{ portalPublished('research',doc.id) ? 'Отправлено' : 'В кабинет' }}</button><button @click="deleteDocument('research',doc.id)">Удалить</button></div></article></div><div v-else class="recordTabEmpty">Обследований пока нет.</div></section>
 
-            <section v-if="activeTab==='epicrisis'" class="recordTabPanel"><header><div><small>ДОКУМЕНТЫ</small><h3>Эпикризы</h3></div></header><div class="recordDocList" v-if="epicrisis.length"><article v-for="doc in epicrisis" :key="doc.id"><div><small>{{ formatDate(doc.date) }}</small><h4>{{ doc.title }}</h4><p>{{ doc.text }}</p></div><div class="recordItemActions"><button class="sendPortal" :disabled="portalPublished('epicrisis',doc.id)" @click="publishEpicrisisToPortal(doc)">{{ portalPublished('epicrisis',doc.id) ? 'Отправлено' : 'В кабинет' }}</button></div></article></div><div v-else class="recordTabEmpty">Эпикризов пока нет.</div></section>
+            <section v-if="activeTab==='epicrisis'" class="recordTabPanel">
+              <header><div><small>ВЫПИСНАЯ ДОКУМЕНТАЦИЯ</small><h3>Эпикризы</h3></div><button class="staffSecondary" @click="epicrisisFormOpen=!epicrisisFormOpen">＋ Создать эпикриз</button></header>
+              <form v-if="epicrisisFormOpen" class="inlineRecordForm medicalTemplateForm" @submit.prevent="submitEpicrisis">
+                <div class="medicalTemplateIntro"><span>DISCHARGE SUMMARY</span><b>Шаблон выписного эпикриза</b><small>Структурированный документ с данными госпитализации, диагнозом, ходом лечения и рекомендациями.</small></div>
+                <section class="medicalTemplateSection"><h4>01 · Общие сведения</h4><div class="editorGrid">
+                  <label class="span2">Название документа<input v-model="epicrisisDraft.title" :placeholder="`Выписной эпикриз — ${selected.name}`" /></label>
+                  <label>Дата составления<input v-model="epicrisisDraft.date" type="date" required /></label><label>Отделение<input v-model="epicrisisDraft.department" /></label>
+                  <label>Дата поступления<input v-model="epicrisisDraft.admissionDate" type="date" /></label><label>Дата выписки<input v-model="epicrisisDraft.dischargeDate" type="date" /></label>
+                  <label>Лечащий врач<input v-model="epicrisisDraft.physician" required /></label><label>Исход<select v-model="epicrisisDraft.outcome"><option>Выписан</option><option>Переведён</option><option>Направлен на амбулаторное наблюдение</option><option>Иное</option></select></label>
+                </div></section>
+                <section class="medicalTemplateSection"><h4>02 · Диагностическая часть</h4><div class="editorGrid">
+                  <label class="span2">Диагноз при поступлении<textarea v-model="epicrisisDraft.admissionDiagnosis" rows="2"></textarea></label>
+                  <label class="span2">Заключительный клинический диагноз<textarea v-model="epicrisisDraft.finalDiagnosis" rows="3" required></textarea></label>
+                  <label class="span2">Жалобы при поступлении<textarea v-model="epicrisisDraft.complaints" rows="2"></textarea></label>
+                  <label class="span2">Анамнез заболевания<textarea v-model="epicrisisDraft.historyOfPresentIllness" rows="3"></textarea></label>
+                  <label class="span2">Анамнез жизни и сопутствующие состояния<textarea v-model="epicrisisDraft.medicalHistory" rows="3"></textarea></label>
+                </div></section>
+                <section class="medicalTemplateSection"><h4>03 · Обследование и лечение</h4><div class="editorGrid">
+                  <label class="span2">Объективный статус при поступлении<textarea v-model="epicrisisDraft.objectiveStatus" rows="3"></textarea></label>
+                  <label class="span2">Ключевые показатели состояния<textarea v-model="epicrisisDraft.vitalSigns" rows="2" placeholder="АД, пульс, температура, SpO₂ и другие показатели"></textarea></label>
+                  <label class="span2">Лабораторные и инструментальные исследования<textarea v-model="epicrisisDraft.examinations" rows="3"></textarea></label>
+                  <label class="span2">Проведённое лечение и динамика состояния<textarea v-model="epicrisisDraft.treatmentCourse" rows="4"></textarea></label>
+                </div></section>
+                <section class="medicalTemplateSection"><h4>04 · Выписка и рекомендации</h4><div class="editorGrid">
+                  <label class="span2">Состояние пациента при выписке<textarea v-model="epicrisisDraft.conditionAtDischarge" rows="3" required></textarea></label>
+                  <label class="span2">Рекомендации и дальнейший план наблюдения<textarea v-model="epicrisisDraft.recommendations" rows="4"></textarea></label>
+                  <label class="span2">Дополнительные сведения<textarea v-model="epicrisisDraft.notes" rows="2"></textarea></label>
+                </div></section>
+                <div class="medicalTemplateActions"><small>Документ сохранится в эпикризах и медицинской карте пациента.</small><button class="staffPrimary">Сохранить эпикриз</button></div>
+              </form>
+              <div class="recordDocList" v-if="epicrisis.length"><article v-for="doc in epicrisis" :key="doc.id" class="medicalDocumentCard"><div class="medicalDocumentContent"><small>{{ formatDate(doc.date) }} • {{ doc.department || 'Отделение не указано' }} • {{ doc.physician || 'Врач не указан' }}</small><h4>{{ doc.title }}</h4><div class="medicalDocumentMeta"><span>Поступление: {{ formatDate(doc.admissionDate) }}</span><span>Выписка: {{ formatDate(doc.dischargeDate) }}</span><span>Исход: {{ doc.outcome || '—' }}</span></div><div v-if="doc.finalDiagnosis" class="medicalDocumentDiagnosis"><b>Заключительный диагноз</b><p>{{ doc.finalDiagnosis }}</p></div><div v-if="doc.text" class="medicalDocumentText"><details><summary>Полный текст эпикриза</summary><p>{{ doc.text }}</p></details></div></div><div class="recordItemActions"><button class="sendPortal" :disabled="portalPublished('epicrisis',doc.id)" @click="publishEpicrisisToPortal(doc)">{{ portalPublished('epicrisis',doc.id) ? 'Отправлено' : 'В кабинет' }}</button></div></article></div><div v-else class="recordTabEmpty">Эпикризов пока нет — создайте первый по шаблону.</div>
+            </section>
 
             <section v-if="activeTab==='prescriptions'" class="recordTabPanel prescriptionPatientTab">
               <header><div><small>НАЗНАЧЕНИЯ</small><h3>Рецепты пациента</h3></div><span class="recordTabHint">Создаются в разделе «Рецепты»</span></header>

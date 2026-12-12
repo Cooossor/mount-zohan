@@ -34,6 +34,10 @@ let persistQueue = Promise.resolve()
 const staffSessions = new Map()
 
 async function loadPersistentData() {
+  // The runtime data directory is separate from src/data (the versioned app catalog).
+  // Create it on first boot so a clean Render deployment never fails because /data is absent.
+  await mkdir(dataDir, { recursive: true })
+
   try {
     const parsed = JSON.parse(await readFile(dataFile, 'utf8'))
     persistentData = {
@@ -41,8 +45,16 @@ async function loadPersistentData() {
       prescriptionRequests: Array.isArray(parsed.prescriptionRequests) ? parsed.prescriptionRequests : [],
       patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : [],
     }
+    console.log(`[Mount Zonah] Loaded persistent data: ${persistentData.staffAccounts.length} staff, ${persistentData.prescriptionRequests.length} prescription requests, ${persistentData.patientCards.length} patient cards.`)
   } catch (error) {
-    if (error?.code !== 'ENOENT') console.error('[Mount Zonah] Could not read data file:', error)
+    if (error?.code === 'ENOENT') {
+      await writeFile(dataFile, JSON.stringify(persistentData, null, 2), 'utf8')
+      console.log(`[Mount Zonah] Created fresh data store at ${dataFile}`)
+      return
+    }
+    // Do not silently overwrite a malformed existing file: preserve it for recovery.
+    console.error('[Mount Zonah] Could not read data file:', error)
+    throw error
   }
 }
 

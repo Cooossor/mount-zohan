@@ -531,14 +531,33 @@ function itemMeta(item) {
                   <div class="portalMedicalDetails">
                     <div><span>Дата</span><b>{{ formatDate(selectedItem.content?.date) }}</b></div>
                     <div><span>Время</span><b>{{ selectedItem.content?.time || '—' }}</b></div>
+                    <div><span>Тип приёма</span><b>{{ selectedItem.content?.visitType || '—' }}</b></div>
+                    <div><span>Отделение</span><b>{{ selectedItem.content?.department || '—' }}</b></div>
                     <div><span>Специалист</span><b>{{ selectedItem.content?.physician || '—' }}</b></div>
                     <div><span>Причина</span><b>{{ selectedItem.content?.reason || '—' }}</b></div>
                   </div>
-                  <section v-if="selectedItem.content?.diagnosis"><small>ДИАГНОЗ</small><p>{{ selectedItem.content.diagnosis }}</p></section>
-                  <section v-if="selectedItem.content?.treatment"><small>НАЗНАЧЕНИЯ</small><p>{{ selectedItem.content.treatment }}</p></section>
-                  <section v-if="selectedItem.content?.notes"><small>КОММЕНТАРИЙ</small><p>{{ selectedItem.content.notes }}</p></section>
+                  <section v-for="section in [
+                    ['Жалобы', selectedItem.content?.complaints], ['Анамнез', selectedItem.content?.anamnesis],
+                    ['Анамнез жизни', selectedItem.content?.medicalHistory], ['Объективный статус', selectedItem.content?.objectiveStatus],
+                    ['Диагноз', selectedItem.content?.diagnosis], ['Обследования', selectedItem.content?.examinations],
+                    ['Лечение и назначения', selectedItem.content?.treatment], ['Рекомендации', selectedItem.content?.recommendations],
+                    ['Дополнительные заметки', selectedItem.content?.notes], ['Показатели (старый формат)', selectedItem.content?.vitals]
+                  ].filter(([, value]) => value)" :key="section[0]"><small>{{ section[0] }}</small><p>{{ section[1] }}</p></section>
+                  <section v-if="selectedItem.content?.bloodPressure || selectedItem.content?.pulse || selectedItem.content?.temperature || selectedItem.content?.oxygenSaturation"><small>ПОКАЗАТЕЛИ</small><div class="portalMedicalDetails"><div v-if="selectedItem.content?.bloodPressure"><span>АД</span><b>{{ selectedItem.content.bloodPressure }}</b></div><div v-if="selectedItem.content?.pulse"><span>Пульс</span><b>{{ selectedItem.content.pulse }}</b></div><div v-if="selectedItem.content?.temperature"><span>Температура</span><b>{{ selectedItem.content.temperature }}</b></div><div v-if="selectedItem.content?.oxygenSaturation"><span>SpO₂</span><b>{{ selectedItem.content.oxygenSaturation }}</b></div></div></section>
                 </template>
 
+                <template v-else-if="selectedItem.type==='epicrisis'">
+                  <div class="portalMedicalDetails">
+                    <div><span>Дата документа</span><b>{{ formatDate(selectedItem.content?.date) }}</b></div>
+                    <div><span>Поступление</span><b>{{ formatDate(selectedItem.content?.admissionDate) }}</b></div>
+                    <div><span>Выписка</span><b>{{ formatDate(selectedItem.content?.dischargeDate) }}</b></div>
+                    <div><span>Отделение</span><b>{{ selectedItem.content?.department || '—' }}</b></div>
+                    <div><span>Лечащий врач</span><b>{{ selectedItem.content?.physician || '—' }}</b></div>
+                    <div><span>Исход</span><b>{{ selectedItem.content?.outcome || '—' }}</b></div>
+                  </div>
+                  <section v-for="section in selectedItem.content?.sections || []" :key="section.label"><small>{{ section.label }}</small><p>{{ section.text }}</p></section>
+                  <section v-if="!selectedItem.content?.sections?.length"><small>ДАННЫЕ ЭПИКРИЗА</small><p>{{ selectedItem.content?.text || '—' }}</p></section>
+                </template>
 
                 <template v-else-if="selectedItem.type==='receipt'">
                   <div class="portalMedicalDetails">

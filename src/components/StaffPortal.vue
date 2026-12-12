@@ -322,7 +322,12 @@ const guardianForm = reactive({
 
 const docDrafts = reactive({
   research: { patientId: '', title: '', date: '', text: '' },
-  epicrisis: { patientId: '', title: '', date: '', text: '' },
+  epicrisis: {
+    patientId: '', title: '', date: localIsoDate(), admissionDate: '', dischargeDate: '',
+    department: 'Приёмное отделение', physician: '', admissionDiagnosis: '', finalDiagnosis: '',
+    complaints: '', historyOfPresentIllness: '', medicalHistory: '', objectiveStatus: '', vitalSigns: '',
+    examinations: '', treatmentCourse: '', conditionAtDischarge: '', outcome: 'Выписан', recommendations: '', notes: '', text: '',
+  },
   prescriptions: {
     patientId: '',
     title: '',
@@ -532,7 +537,29 @@ function submitDocument(type) {
     return
   }
 
-  addDocument(type, { ...draft })
+  if (type === 'epicrisis' && (!draft.finalDiagnosis.trim() || !draft.conditionAtDischarge.trim() || !draft.physician.trim())) {
+    emit('toast', 'Для эпикриза обязательны врач, заключительный диагноз и состояние при выписке')
+    return
+  }
+
+  const patient = patientById(draft.patientId)
+  const payload = type === 'epicrisis'
+    ? {
+        ...draft,
+        title: draft.title.trim() || `Выписной эпикриз — ${patient?.name || 'Пациент'}`,
+        text: [
+          ['Диагноз при поступлении', draft.admissionDiagnosis], ['Заключительный диагноз', draft.finalDiagnosis],
+          ['Жалобы', draft.complaints], ['Анамнез заболевания', draft.historyOfPresentIllness],
+          ['Анамнез жизни', draft.medicalHistory], ['Объективный статус', draft.objectiveStatus],
+          ['Показатели', draft.vitalSigns], ['Исследования', draft.examinations],
+          ['Проведённое лечение', draft.treatmentCourse], ['Состояние при выписке', draft.conditionAtDischarge],
+          ['Рекомендации', draft.recommendations], ['Дополнительные сведения', draft.notes],
+        ].filter(([, value]) => String(value || '').trim()).map(([label, value]) => `${label}:\n${value}`).join('\n\n'),
+        author: props.staff?.fullName || props.staff?.name || 'Сотрудник',
+      }
+    : { ...draft }
+
+  addDocument(type, payload)
 
   if (type === 'prescriptions') {
     Object.assign(draft, {
@@ -548,11 +575,18 @@ function submitDocument(type) {
       durationUnit: 'days',
     })
     refreshPrescriptionStatuses()
+  } else if (type === 'epicrisis') {
+    Object.assign(draft, {
+      patientId: '', title: '', date: localIsoDate(), admissionDate: '', dischargeDate: '',
+      department: 'Приёмное отделение', physician: '', admissionDiagnosis: '', finalDiagnosis: '',
+      complaints: '', historyOfPresentIllness: '', medicalHistory: '', objectiveStatus: '', vitalSigns: '',
+      examinations: '', treatmentCourse: '', conditionAtDischarge: '', outcome: 'Выписан', recommendations: '', notes: '', text: '',
+    })
   } else {
     Object.assign(draft, { patientId: '', title: '', date: '', text: '' })
   }
 
-  emit('toast', type === 'prescriptions' ? 'Рецепт сохранён и добавлен в карту пациента' : 'Документ сохранён')
+  emit('toast', type === 'prescriptions' ? 'Рецепт сохранён и добавлен в карту пациента' : type === 'epicrisis' ? 'Эпикриз сохранён в медицинскую карту' : 'Документ сохранён')
 }
 
 function removeDocument(type, id) {
@@ -1153,18 +1187,36 @@ function money(value) {
                 </div>
               </template>
 
+              <template v-else-if="page === 'epicrisis'">
+                <div class="medicalTemplateIntro"><span>DISCHARGE SUMMARY</span><b>Структурированный выписной эпикриз</b><small>Заполняется по разделам; обязательны лечащий врач, заключительный диагноз и состояние при выписке.</small></div>
+                <label>Название документа<input v-model="docDrafts.epicrisis.title" placeholder="Выписной эпикриз — ФИО пациента" /></label>
+                <div class="two"><label>Дата составления<input v-model="docDrafts.epicrisis.date" type="date" required /></label><label>Отделение<input v-model="docDrafts.epicrisis.department" /></label></div>
+                <div class="two"><label>Дата поступления<input v-model="docDrafts.epicrisis.admissionDate" type="date" /></label><label>Дата выписки<input v-model="docDrafts.epicrisis.dischargeDate" type="date" /></label></div>
+                <div class="two"><label>Лечащий врач<input v-model="docDrafts.epicrisis.physician" required /></label><label>Исход<select v-model="docDrafts.epicrisis.outcome"><option>Выписан</option><option>Переведён</option><option>Направлен на амбулаторное наблюдение</option><option>Иное</option></select></label></div>
+                <div class="medicalTemplateSection"><h4>Диагностическая часть</h4>
+                  <label>Диагноз при поступлении<textarea v-model="docDrafts.epicrisis.admissionDiagnosis" rows="2"></textarea></label>
+                  <label>Заключительный диагноз<textarea v-model="docDrafts.epicrisis.finalDiagnosis" rows="3" required></textarea></label>
+                  <label>Жалобы при поступлении<textarea v-model="docDrafts.epicrisis.complaints" rows="2"></textarea></label>
+                  <label>Анамнез заболевания<textarea v-model="docDrafts.epicrisis.historyOfPresentIllness" rows="3"></textarea></label>
+                  <label>Анамнез жизни и сопутствующие состояния<textarea v-model="docDrafts.epicrisis.medicalHistory" rows="3"></textarea></label>
+                </div>
+                <div class="medicalTemplateSection"><h4>Обследование и лечение</h4>
+                  <label>Объективный статус<textarea v-model="docDrafts.epicrisis.objectiveStatus" rows="3"></textarea></label>
+                  <label>Показатели состояния<textarea v-model="docDrafts.epicrisis.vitalSigns" rows="2" placeholder="АД, пульс, температура, SpO₂"></textarea></label>
+                  <label>Лабораторные и инструментальные исследования<textarea v-model="docDrafts.epicrisis.examinations" rows="3"></textarea></label>
+                  <label>Проведённое лечение и динамика<textarea v-model="docDrafts.epicrisis.treatmentCourse" rows="4"></textarea></label>
+                </div>
+                <div class="medicalTemplateSection"><h4>Выписка и рекомендации</h4>
+                  <label>Состояние пациента при выписке<textarea v-model="docDrafts.epicrisis.conditionAtDischarge" rows="3" required></textarea></label>
+                  <label>Рекомендации и дальнейшее наблюдение<textarea v-model="docDrafts.epicrisis.recommendations" rows="3"></textarea></label>
+                  <label>Дополнительные сведения<textarea v-model="docDrafts.epicrisis.notes" rows="2"></textarea></label>
+                </div>
+              </template>
+
               <template v-else>
-                <label>
-                  {{ page === 'research' ? 'Название' : 'Заголовок' }}
-                  <input v-model="docDrafts[page].title" required />
-                </label>
-
-                <label>Дата<input v-model="docDrafts[page].date" type="date" required /></label>
-
-                <label>
-                  {{ page === 'research' ? 'Результат' : 'Текст' }}
-                  <textarea v-model="docDrafts[page].text" rows="7" required></textarea>
-                </label>
+                <label>Название<input v-model="docDrafts.research.title" required /></label>
+                <label>Дата<input v-model="docDrafts.research.date" type="date" required /></label>
+                <label>Результат<textarea v-model="docDrafts.research.text" rows="7" required></textarea></label>
               </template>
 
               <button class="staffPrimary" type="submit">Сохранить</button>
@@ -1197,6 +1249,11 @@ function money(value) {
                     </div>
                     <p v-if="doc.instructions"><b>Инструкция:</b> {{ doc.instructions }}</p>
                     <p>{{ doc.text }}</p>
+                  </template>
+                  <template v-else-if="page === 'epicrisis'">
+                    <div class="medicalDocumentMeta"><span>Поступление: {{ formatDate(doc.admissionDate) }}</span><span>Выписка: {{ formatDate(doc.dischargeDate) }}</span><span>{{ doc.department || 'Отделение не указано' }}</span><span>Врач: {{ doc.physician || '—' }}</span></div>
+                    <div v-if="doc.finalDiagnosis" class="medicalDocumentDiagnosis"><b>Заключительный диагноз</b><p>{{ doc.finalDiagnosis }}</p></div>
+                    <details v-if="doc.text" class="medicalDocumentText"><summary>Открыть полный эпикриз</summary><p>{{ doc.text }}</p></details>
                   </template>
                   <p v-else>{{ doc.text }}</p>
 

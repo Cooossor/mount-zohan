@@ -3661,3 +3661,31 @@ body:has(.pharmacyV6) .supportWidgetV76 .supportPanelV76{bottom:64px}
 /* v11 appointment date correction: keep the editable visit date readable. */
 .appointmentDetailModalFixed .appointmentDateMeta input{width:100%;min-width:0;min-height:34px;padding:5px 7px;border:1px solid #dfe4ea;border-radius:8px;background:#fff;color:#25272d;font:inherit;font-weight:800;box-sizing:border-box}
 .appointmentDetailModalFixed .appointmentDateMeta input:focus{outline:2px solid rgba(40,121,184,.18);border-color:#2879b8}
+
+
+/* v12.2 — structured clinical note templates */
+.medicalTemplateForm{display:grid;gap:14px;padding:18px!important}
+.medicalTemplateIntro{display:grid;gap:5px;padding:15px 17px;border:1px solid #dce8f2;border-radius:13px;background:linear-gradient(135deg,#f3f8fc,#fff)}
+.medicalTemplateIntro>span{font-size:10px;font-weight:900;letter-spacing:.16em;color:#398bc3}
+.medicalTemplateIntro>b{font-size:17px;color:#26394b}
+.medicalTemplateIntro>small{font-size:12px;line-height:1.55;color:#778594}
+.medicalTemplateSection{display:grid;gap:12px;padding:16px;border:1px solid #e3e8ee;border-radius:13px;background:#fff}
+.medicalTemplateSection h4{margin:0;color:#2e6f9d;font-size:13px;font-weight:900;letter-spacing:.035em}
+.medicalTemplateSection .editorGrid{gap:12px}
+.medicalTemplateSection label{display:block;min-width:0;font-size:12px;font-weight:800;color:#596675}
+.medicalTemplateSection input,.medicalTemplateSection select,.medicalTemplateSection textarea{width:100%;min-width:0;margin-top:6px;padding:10px 11px;border:1px solid #dce2e8;border-radius:9px;background:#fff;color:#252b32;font:inherit;font-size:13px;line-height:1.45;outline:0}
+.medicalTemplateSection input:focus,.medicalTemplateSection select:focus,.medicalTemplateSection textarea:focus{border-color:#78afd5;box-shadow:0 0 0 3px rgba(57,139,195,.1)}
+.medicalTemplateActions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.medicalTemplateActions small{color:#7d8792;font-size:11px;line-height:1.5}
+.medicalDocumentCard{align-items:flex-start!important}
+.medicalDocumentContent{flex:1;min-width:0}
+.medicalDocumentMeta{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+.medicalDocumentMeta span,.visitVitalsChips span{display:inline-flex;padding:5px 8px;border-radius:7px;background:#edf6fc;color:#477da5;font-size:11px;font-weight:700}
+.medicalDocumentDiagnosis{margin-top:10px;padding:11px 12px;border-left:3px solid #398bc3;border-radius:7px;background:#f2f8fc}
+.medicalDocumentDiagnosis b{font-size:11px;color:#3879a7}
+.medicalDocumentDiagnosis p{margin:5px 0 0!important;color:#37485a!important}
+.medicalDocumentText{margin-top:8px;color:#4f6478}
+.medicalDocumentText summary{cursor:pointer;font-size:12px;font-weight:800;color:#398bc3}
+.medicalDocumentText p{white-space:pre-wrap}
+.visitVitalsChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+@media(max-width:700px){.medicalTemplateForm{padding:11px!important}.medicalTemplateSection{padding:12px}.medicalTemplateActions{align-items:stretch}.medicalTemplateActions .staffPrimary{width:100%}.medicalDocumentCard{flex-direction:column!important}}
