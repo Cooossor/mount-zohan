@@ -33,7 +33,7 @@ const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '')
 const SUPABASE_SERVICE_KEY = String(process.env.SUPABASE_SERVICE_KEY || '')
 const STORAGE_KEY = 'mount-zonah-state'
 
-let persistentData = { staffAccounts: [], prescriptionRequests: [], patientCards: [] }
+let persistentData = { staffAccounts: [], prescriptionRequests: [], patientCards: [], clinicState: {} }
 let persistQueue = Promise.resolve()
 const staffSessions = new Map()
 
@@ -57,10 +57,11 @@ async function loadPersistentData() {
       const parsed = rows?.[0]?.value
       if (parsed && typeof parsed === 'object') {
         persistentData = {
-          staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : [],
-          prescriptionRequests: Array.isArray(parsed.prescriptionRequests) ? parsed.prescriptionRequests : [],
-          patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : [],
-        }
+  staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : [],
+  prescriptionRequests: Array.isArray(parsed.prescriptionRequests) ? parsed.prescriptionRequests : [],
+  patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : [],
+  clinicState: parsed.clinicState && typeof parsed.clinicState === 'object' ? parsed.clinicState : {},
+}
         console.log(`[Mount Zonah] Loaded from Supabase: ${persistentData.staffAccounts.length} staff, ${persistentData.prescriptionRequests.length} rx, ${persistentData.patientCards.length} patients.`)
         return
       }
@@ -430,7 +431,24 @@ async function handleApiRequest(request, response, url) {
       broadcast({ type: 'PRESCRIPTION_REQUEST_UPDATED', request: record })
       return json(response, 200, { request: record })
     }
+if (method === 'GET' && pathname === '/api/clinic-state') {
+  return json(response, 200, { clinicState: persistentData.clinicState || {} })
+}
 
+if (method === 'POST' && pathname === '/api/clinic-state') {
+  const body = await readJson(request)
+  const key = String(body.key || '').trim()
+  if (!key || key.length > 100 || body.value === undefined) {
+    return json(response, 400, { error: 'Некорректные данные состояния.' })
+  }
+  if (!persistentData.clinicState || typeof persistentData.clinicState !== 'object') {
+    persistentData.clinicState = {}
+  }
+  persistentData.clinicState[key] = body.value
+  await persistData()
+  broadcast({ type: 'CLINIC_STATE_UPDATED', key, value: body.value })
+  return json(response, 200, { ok: true })
+}
     json(response, 404, { error: `API route not found: ${method} ${pathname}` })
   } catch (error) {
     const status = error instanceof SyntaxError ? 400 : String(error?.message || '').includes('Слишком большой') ? 413 : 500

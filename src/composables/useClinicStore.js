@@ -64,8 +64,82 @@ function loadWithLegacy(key, legacyKey, fallback = []) {
   return load(legacyKey, fallback)
 }
 
+let isApplyingRemoteState = false
+
 function save(key, value) {
   localStorage.setItem(key, JSON.stringify(value))
+  if (!isApplyingRemoteState) {
+    apiRequest('/api/clinic-state', {
+      method: 'POST',
+      body: { key, value },
+    }).catch(() => {})
+  }
+}
+
+function applyRemoteKey(key, value) {
+  if (value === undefined || value === null) return
+  isApplyingRemoteState = true
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    if (key === KEYS.appointments) state.appointments = Array.isArray(value) ? value.map(normalizeAppointment) : []
+    else if (key === KEYS.patients) state.patients = Array.isArray(value) ? value.map(normalizePatient) : []
+    else if (key === KEYS.patientAccounts) state.patientAccounts = Array.isArray(value) ? value.map(normalizePortalAccount) : []
+    else if (key === KEYS.portalInvites) state.portalInvites = Array.isArray(value) ? value : []
+    else if (key === KEYS.portalItems) state.portalItems = Array.isArray(value) ? value.map(normalizePortalItem) : []
+    else if (key === KEYS.balanceRequests) state.balanceRequests = Array.isArray(value) ? value : []
+    else if (key === KEYS.balanceTransactions) state.balanceTransactions = Array.isArray(value) ? value : []
+    else if (key === KEYS.children) state.shelter.children = Array.isArray(value) ? value : []
+    else if (key === KEYS.guardians) state.shelter.guardians = Array.isArray(value) ? value.map(normalizeGuardian) : []
+    else if (key === KEYS.receipts) state.receipts = Array.isArray(value) ? value : []
+    else if (key === KEYS.applications) state.applications = Array.isArray(value) ? value : []
+    else if (key === KEYS.pharmacyOrders) state.pharmacyOrders = Array.isArray(value) ? value : []
+    else if (key === KEYS.visits) state.visits = Array.isArray(value) ? value : []
+    else if (key === KEYS.patientNotes) state.patientNotes = Array.isArray(value) ? value : []
+    else if (key === KEYS.reviews) state.reviews = Array.isArray(value) ? value : []
+    else if (key === KEYS.promotions) state.promotions = Array.isArray(value) ? value : []
+    else if (key === KEYS.promoCodes) state.promoCodes = Array.isArray(value) ? value : []
+    else if (key === KEYS.news) state.news = Array.isArray(value) ? value : []
+    else if (key === KEYS.gallery) state.gallery = Array.isArray(value) ? value : []
+    else if (key === KEYS.operationTasks) state.operationTasks = Array.isArray(value) ? value : []
+    else if (key === KEYS.clinicRooms) state.clinicRooms = Array.isArray(value) ? value : []
+    else if (key === KEYS.staff) state.staff = Array.isArray(value) ? value.map(normalizeStaffMember) : []
+    else if (key === KEYS.clinicStatus) state.clinicStatus = normalizeClinicStatus(value)
+    else if (key === KEYS.supplyRequests) state.supplyRequests = Array.isArray(value) ? value : []
+    else if (key === KEYS.infectionChecks) state.infectionChecks = Array.isArray(value) ? value : []
+    else if (key === KEYS.research) state.docs.research = Array.isArray(value) ? value : []
+    else if (key === KEYS.epicrisis) state.docs.epicrisis = Array.isArray(value) ? value : []
+    else if (key === KEYS.prescriptions) state.docs.prescriptions = Array.isArray(value) ? value.map(normalizePrescription) : []
+    else if (key === KEYS.logs) state.logs = Array.isArray(value) ? value : []
+  } finally {
+    isApplyingRemoteState = false
+  }
+}
+
+async function initClinicSync() {
+  try {
+    const res = await apiRequest('/api/clinic-state')
+    const remote = res?.clinicState || {}
+    for (const [key, value] of Object.entries(remote)) {
+      applyRemoteKey(key, value)
+    }
+  } catch {}
+
+  if (typeof window !== 'undefined') {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const connectWs = () => {
+      const ws = new WebSocket(`${protocol}//${window.location.host}/realtime`)
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data)
+          if (msg?.type === 'CLINIC_STATE_UPDATED' && msg.key) {
+            applyRemoteKey(msg.key, msg.value)
+          }
+        } catch {}
+      }
+      ws.onclose = () => setTimeout(connectWs, 3000)
+    }
+    connectWs()
+  }
 }
 
 function uid(prefix = 'id') {
@@ -1245,6 +1319,7 @@ function patientById(id) { return state.patients.find((patient) => patient.id ==
 function childById(id) { return state.shelter.children.find((child) => child.id === id) }
 function guardianById(id) { return state.shelter.guardians.find((guardian) => guardian.id === id) }
 
+initClinicSync()
 export function useClinicStore() {
   return {
     state,
