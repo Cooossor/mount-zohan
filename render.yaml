@@ -12,3 +12,5 @@ services:
         value: 22.16.0
       - key: MZ_STAFF_INVITE_CODE
         value: 994465
+      - key: MZ_OWNER_SETUP_KEY
+        sync: false

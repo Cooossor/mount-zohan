@@ -160,7 +160,7 @@ async function completeProfile() {
           <label>ФИО администратора<input v-model="adminForm.fullName" required placeholder="Имя и фамилия"/></label>
           <label>Логин администратора<input v-model="adminForm.username" required autocomplete="username" placeholder="admin"/></label>
           <div class="staffAccessTwo"><label>Пароль<input v-model="adminForm.password" type="password" minlength="10" required autocomplete="new-password"/></label><label>Повторите пароль<input v-model="adminForm.confirm" type="password" required autocomplete="new-password"/></label></div>
-          <p class="staffAccessHint">Ключ первичного создания: <b>asystole_kaka_ybrat</b>. Он нужен только для создания первой учётной записи администратора. Пароль для последующего входа вы задаёте отдельно. Создать главного администратора можно только один раз.</p>
+          <p class="staffAccessHint">Создать главного администратора можно только с секретом владельца сайта, который хранится в защищённых переменных окружения хостинга. Этот секрет не публикуется в исходном коде и не выдаётся сотрудникам.</p>
           <p v-if="error" class="staffAccessError">{{error}}</p>
           <button class="staffAccessPrimary" :disabled="busy">{{busy?'Создаём администратора…':'Создать главного администратора'}}</button>
           <button class="staffAccessTextButton" type="button" @click="switchMode('login')">Вернуться ко входу</button>

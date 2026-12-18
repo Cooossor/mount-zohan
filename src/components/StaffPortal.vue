@@ -11,13 +11,11 @@ import StaffPromotions from './StaffPromotions.vue'
 import StaffMedia from './StaffMedia.vue'
 import StaffNews from './StaffNews.vue'
 import StaffGallery from './StaffGallery.vue'
-import StaffOperations from './StaffOperations.vue'
 import StaffPromoCodes from './StaffPromoCodes.vue'
 import StaffCodeBlueButton from './StaffCodeBlueButton.vue'
 import StaffAmberAlertButton from './StaffAmberAlertButton.vue'
 import StaffEmergencyCenter from './StaffEmergencyCenter.vue'
 import StaffSupportChat from './StaffSupportChat.vue'
-import StaffInfectionControl from './StaffInfectionControl.vue'
 import StaffLogistics from './StaffLogistics.vue'
 import StaffClinicStatus from './StaffClinicStatus.vue'
 import StaffPersonnel from './StaffPersonnel.vue'
@@ -26,6 +24,7 @@ import StaffMyProfile from './StaffMyProfile.vue'
 import StaffPharmacyOrders from './StaffPharmacyOrders.vue'
 import StaffPrescriptionRequests from './StaffPrescriptionRequests.vue'
 import StaffAdmin from './StaffAdmin.vue'
+import StaffDirectory from './StaffDirectory.vue'
 
 const props = defineProps({ staff: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['back', 'toast', 'logout', 'profile-update'])
@@ -50,7 +49,7 @@ const {
   refreshPrescriptionStatuses,
 } = useClinicStore()
 
-const staffPageNames = ['guest','myProfile','dashboard','directory','calendar','patients','staffServices','receipts','pharmacyOrders','prescriptionRequests','patientAccounts','shelter','shelterChildren','shelterGuardians','research','epicrisis','prescriptions','applications','reviews','promotions','promoCodes','media','operations','emergency','gallery','news','personnel','clinicStatus','logistics','infectionControl','support','payments','logs','admin']
+const staffPageNames = ['guest','myProfile','dashboard','directory','calendar','patients','staffServices','receipts','pharmacyOrders','prescriptionRequests','patientAccounts','shelter','shelterChildren','shelterGuardians','research','epicrisis','prescriptions','applications','reviews','promotions','promoCodes','media','emergency','gallery','news','personnel','clinicStatus','logistics','support','payments','logs','admin']
 function pageFromStaffHash() {
   const match = window.location.hash.match(/^#staff(?:\/([^?]+))?/)
   const candidate = match?.[1] || 'guest'
@@ -113,12 +112,10 @@ const commandItems = [
   { icon: 'N', title: 'Новости', subtitle: 'Редактор публикаций', target: 'news', key: 'N' },
   { icon: '%', title: 'Промокоды', subtitle: 'Скидки аптеки', target: 'promoCodes', key: 'P' },
   { icon: 'G', title: 'Галерея', subtitle: 'Публичные изображения', target: 'gallery', key: 'G' },
-  { icon: 'O', title: 'Операционный центр', subtitle: 'Смена и задачи', target: 'operations', key: 'O' },
   { icon: '!', title: 'Экстренные алерты', subtitle: 'Code Blue / Amber / hospital codes', target: 'emergency', key: 'E' },
   { icon: '●', title: 'Статус клиники', subtitle: 'Открыта / загружена / закрыта', target: 'clinicStatus', key: 'S' },
   { icon: '☏', title: 'Чат поддержки', subtitle: 'Вопросы посетителей', target: 'support', key: 'C' },
   { icon: '▦', title: 'Снабжение', subtitle: 'Склад и заявки', target: 'logistics', key: 'L' },
-  { icon: '✚', title: 'Инфекционный контроль', subtitle: 'Проверки и санитарные риски', target: 'infectionControl', key: 'I' },
   { icon: '⌂', title: 'Приют', subtitle: 'Дети и опекуны', target: 'shelter', key: '5' },
   { icon: '↗', title: 'Исследования', subtitle: 'Медицинские документы', target: 'research', key: '6' },
   { icon: '▰', title: 'Эпикризы', subtitle: 'Архив эпикризов', target: 'epicrisis', key: '7' },
@@ -135,7 +132,6 @@ const filteredCommandItems = computed(() => {
 
 const staffNotifications = computed(() => [
   { icon: 'N', title: 'Черновики новостей', text: `${state.news.filter((item)=>item.status==='Черновик').length} публикаций ожидают решения`, target: 'news' },
-  { icon: 'O', title: 'Задачи смены', text: `${state.operationTasks.filter((item)=>item.status!=='Выполнена').length} открытых задач`, target: 'operations' },
   { icon: '▧', title: 'Новые заявления', text: `${metrics.value.pendingApplications} требуют подтверждения`, target: 'applications' },
   {
     icon: '◷',
@@ -260,14 +256,12 @@ const titles = {
   promotions: 'Акции',
   promoCodes: 'Промокоды',
   media: 'Медиацентр',
-  operations: 'Операционный центр',
   emergency: 'Экстренные алерты',
   gallery: 'Галерея',
   news: 'Новости',
   personnel: 'Персонал',
   clinicStatus: 'Статус клиники',
   logistics: 'Снабжение и склад',
-  infectionControl: 'Инфекционный контроль',
   support: 'Чат поддержки',
   payments: 'Выплаты',
   logs: 'Лог изменений',
@@ -653,7 +647,6 @@ function money(value) {
           <small>ОБЗОР</small>
           <button v-if="canAccess('guest')" :class="{ active: page === 'guest' }" @click="open('guest')"><span>✦</span>Главная</button>
           <button v-if="canAccess('dashboard')" :class="{ active: page === 'dashboard' }" @click="open('dashboard')"><span>☆</span>Дашборд</button>
-          <button v-if="canAccess('operations')" :class="{ active: page === 'operations' }" @click="open('operations')"><span>◎</span>Операционный центр</button>
           <button v-if="canAccess('emergency')" :class="{ active: page === 'emergency' }" @click="open('emergency')"><span>!</span>Экстренные алерты</button>
           <button v-if="canAccess('calendar')" :class="{ active: page === 'calendar' }" @click="open('calendar')"><span>◷</span>Календарь</button>
           <button v-if="canAccess('clinicStatus')" :class="{ active: page === 'clinicStatus' }" @click="open('clinicStatus')"><span>●</span>Статус клиники</button>
@@ -667,7 +660,6 @@ function money(value) {
           <button v-if="canAccess('prescriptions')" :class="{ active: page === 'prescriptions' }" :disabled="!canAccess('prescriptions')" @click="open('prescriptions')"><span>◉</span>Рецепты</button>
           <button v-if="canAccess('prescriptionRequests')" :class="{ active: page === 'prescriptionRequests' }" :disabled="!canAccess('prescriptionRequests')" @click="open('prescriptionRequests')"><span>Rx</span>Заявки на рецепты</button>
           <button v-if="canAccess('staffServices')" :class="{ active: page === 'staffServices' }" @click="open('staffServices')"><span>➤</span>Услуги и прайс</button>
-          <button v-if="canAccess('infectionControl')" :class="{ active: page === 'infectionControl' }" @click="open('infectionControl')"><span>✚</span>Инфекционный контроль</button>
         </div>
 
         <div class="staffNavGroup">
@@ -872,9 +864,7 @@ function money(value) {
         </div>
       </section>
 
-      <section v-else-if="page === 'directory'" class="staffPage active">
-        <div class="staffPanel placeholder"><span>▣</span><h2>Справочник</h2><p>Заготовка под диагнозы, шаблоны, классификаторы и внутренние контакты.</p></div>
-      </section>
+      <StaffDirectory v-else-if="page === 'directory'" />
 
       <StaffCalendar v-else-if="page === 'calendar'" @toast="$emit('toast', $event)" />
 
@@ -1275,7 +1265,6 @@ function money(value) {
       <StaffMedia v-else-if="page === 'media'" />
       <StaffNews v-else-if="page === 'news'" @toast="$emit('toast', $event)" />
       <StaffGallery v-else-if="page === 'gallery'" @toast="$emit('toast', $event)" />
-      <StaffOperations v-else-if="page === 'operations'" @toast="$emit('toast', $event)" />
       <StaffEmergencyCenter v-else-if="page === 'emergency'" @toast="$emit('toast', $event)" />
       <StaffPromoCodes v-else-if="page === 'promoCodes'" @toast="$emit('toast', $event)" />
 
@@ -1283,28 +1272,11 @@ function money(value) {
       <StaffMyProfile v-else-if="page === 'myProfile'" :staff="staff" @profile-update="$emit('profile-update', $event)" @logout="$emit('logout')" @toast="$emit('toast', $event)" />
       <StaffClinicStatus v-else-if="page === 'clinicStatus'" @toast="$emit('toast', $event)" />
       <StaffLogistics v-else-if="page === 'logistics'" @toast="$emit('toast', $event)" />
-      <StaffInfectionControl v-else-if="page === 'infectionControl'" @toast="$emit('toast', $event)" />
       <StaffSupportChat v-else-if="page === 'support'" @toast="$emit('toast', $event)" />
 
-      <section v-else-if="page === 'payments'" class="staffPage active">
-        <div class="staffPanel placeholder"><span>•••</span><h2>Выплаты</h2><p>Заготовка под внутренние начисления.</p></div>
-      </section>
+      <section v-else-if="page === 'payments'" class="staffPage active"><div class="staffPanel unavailablePanel"><span>◷</span><h2>Выплаты</h2><b>Дорабатывается, пока недоступно</b><p>Раздел появится после завершения разработки.</p></div></section>
 
-      <section v-else-if="page === 'logs'" class="staffPage active">
-        <div class="staffPanel">
-          <div class="staffPanelHead">
-            <div><small>АУДИТ</small><h3>Лог изменений</h3></div>
-            <button class="staffSecondary" type="button" @click="clearLogs">Очистить</button>
-          </div>
-
-          <div v-if="state.logs.length">
-            <div v-for="log in state.logs" :key="log.id" class="activity">
-              <i></i><p>{{ log.message }}</p><small>{{ formatDateTime(log.at) }}</small>
-            </div>
-          </div>
-          <div v-else class="empty" style="border:0">Лог пока пуст.</div>
-        </div>
-      </section>
+      <section v-else-if="page === 'logs'" class="staffPage active"><div class="staffPanel unavailablePanel"><span>◷</span><h2>Лог изменений</h2><b>Дорабатывается, пока недоступно</b><p>Журнал аудита будет доступен после завершения разработки.</p></div></section>
     </main>
 
 

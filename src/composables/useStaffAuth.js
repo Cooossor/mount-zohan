@@ -5,7 +5,6 @@ const TOKEN_KEY = 'mount_zonah_staff_token_v2'
 const CACHE_KEY = 'mount_zonah_staff_cache_v2'
 const LOCAL_DB_KEY = 'mount_zonah_local_staff_db_v1'
 const LOCAL_MODE_KEY = 'mount_zonah_local_staff_mode_v1'
-const ADMIN_BOOTSTRAP_CODE = 'asystole_kaka_ybrat'
 const DEFAULT_STAFF_INVITE_CODE = '994465'
 
 function readCachedUser() {
@@ -53,8 +52,8 @@ function localPublicAccount(account) {
     id: account.id,
     username: account.username,
     fullName: account.fullName,
-    role: account.role || 'employee',
-    isAdmin: account.role === 'admin',
+    role: account.role === 'admin' ? 'employee' : (account.role || 'employee'),
+    isAdmin: false,
     status: account.status,
     permissions: Array.isArray(account.permissions) ? account.permissions : [],
     profile: account.profile || {},
@@ -183,31 +182,15 @@ async function localRegisterStaff(payload) {
   }
 }
 
-async function localBootstrapAdmin(payload) {
-  const database = readLocalDatabase()
-  if (database.staffAccounts.some((item) => item.role === 'admin')) return { error: 'Главный администратор уже создан. Используйте обычный вход.' }
-  if (String(payload.bootstrapCode || '') !== ADMIN_BOOTSTRAP_CODE) return { error: 'Неверный ключ создания главного администратора.' }
-  const username = String(payload.username || '').trim().toLowerCase()
-  const fullName = String(payload.fullName || '').trim()
-  const password = String(payload.password || '')
-  if (fullName.length < 3 || username.length < 4 || password.length < 10) return { error: 'Укажите ФИО, логин от 4 символов и пароль не короче 10 символов.' }
-  if (database.staffAccounts.some((item) => item.username === username)) return { error: 'Такой логин уже зарегистрирован.' }
-  const account = {
-    id: makeLocalId('MZ-ADMIN'), username, fullName,
-    passwordHash: await hashLocalPassword(password),
-    role: 'admin', status: 'Активен', permissions: ['*'], profile: null,
-    profileComplete: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  }
-  database.staffAccounts.push(account)
-  writeLocalDatabase(database)
-  const session = saveLocalSession(account)
-  return { account: { ...session.user, publicProfile: toStaffProfile(session.user) }, localOnly: true }
+async function localBootstrapAdmin() {
+  return { error: 'Создание администратора в браузере отключено. Владелец сайта должен настроить MZ_OWNER_SETUP_KEY в переменных окружения хостинга.' }
 }
 
 async function localLogin(usernameValue, password) {
   const username = String(usernameValue || '').trim().toLowerCase()
   const account = readLocalDatabase().staffAccounts.find((item) => item.username === username)
   if (!account || !(await verifyLocalPassword(password, account.passwordHash))) return { error: 'Неверный логин или пароль.' }
+  if (account.role === 'admin') return { error: 'Локальная учётная запись администратора отключена. Владелец должен создать администратора через защищённый сервер сайта.' }
   if (account.status === 'Ожидает активации') return { error: 'Регистрация получена. Дождитесь одобрения доступа администратором в этом браузере.' }
   if (account.status !== 'Активен') return { error: 'Доступ к учётной записи отозван. Обратитесь к администратору.' }
   const session = saveLocalSession(account)
@@ -241,14 +224,12 @@ async function localSaveProfile(payload) {
 }
 
 function localLoadStaffAccounts() {
-  const account = localSessionAccount()
-  if (account?.role !== 'admin') throw new Error('Раздел доступен только главному администратору.')
+  throw new Error('Локальное управление администраторами отключено. Используйте серверный сайт Render.')
   return { staff: readLocalDatabase().staffAccounts.map(localPublicAccount) }
 }
 
-function localUpdateStaffAccess(id, patch) {
-  const current = localSessionAccount()
-  if (current?.role !== 'admin') throw new Error('Недостаточно прав.')
+function localUpdateStaffAccess() {
+  throw new Error('Локальная выдача прав отключена. Управление доступом выполняется только через сервер Render.')
   const database = readLocalDatabase()
   const account = database.staffAccounts.find((item) => item.id === id)
   if (!account) throw new Error('Сотрудник не найден.')
@@ -279,7 +260,7 @@ export async function restoreStaffSession() {
   if (!token) return null
   if (isLocalToken(token)) {
     const account = localSessionAccount()
-    if (!account || account.status !== 'Активен' || !account.profileComplete) {
+    if (!account || account.role === 'admin' || account.status !== 'Активен' || !account.profileComplete) {
       clearSession()
       return null
     }

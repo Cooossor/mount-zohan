@@ -8,7 +8,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { answerSupportQuestion } from '../src/data/supportKnowledge.js'
 
 const port = Number(process.env.PORT || process.env.CODE_BLUE_PORT || process.env.EMERGENCY_PORT || 8787)
-const ADMIN_BOOTSTRAP_CODE = 'asystole_kaka_ybrat'
+const ADMIN_BOOTSTRAP_CODE = String(process.env.MZ_OWNER_SETUP_KEY || '')
 const distDir = resolve(fileURLToPath(new URL('../dist/', import.meta.url)))
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -149,23 +149,39 @@ async function handleApiRequest(request, response, url) {
   try {
     if (method === 'POST' && pathname === '/api/staff/bootstrap-admin') {
       const body = await readJson(request)
-      if (persistentData.staffAccounts.some((item) => item.role === 'admin')) {
-        return json(response, 409, { error: 'Главный администратор уже создан. Используйте обычный вход.' })
-      }
-      if (String(body.bootstrapCode || '') !== ADMIN_BOOTSTRAP_CODE) return json(response, 403, { error: 'Неверный ключ создания главного администратора.' })
+      if (!ADMIN_BOOTSTRAP_CODE) return json(response, 503, { error: 'Выдача прав владельца не настроена хостингом. Задайте MZ_OWNER_SETUP_KEY в переменных окружения.' })
+      if (String(body.bootstrapCode || '') !== ADMIN_BOOTSTRAP_CODE) return json(response, 403, { error: 'Неверный секрет владельца сайта.' })
       const username = normalizedUsername(body.username)
       const fullName = String(body.fullName || '').trim()
       const password = String(body.password || '')
       if (fullName.length < 3 || username.length < 4 || password.length < 10) {
         return json(response, 400, { error: 'Укажите ФИО, логин от 4 символов и пароль не короче 10 символов.' })
       }
-      if (persistentData.staffAccounts.some((item) => item.username === username)) return json(response, 409, { error: 'Такой логин уже зарегистрирован.' })
-      const account = {
-        id: uid('MZ-ADMIN'), username, fullName, passwordHash: passwordHash(password),
-        role: 'admin', status: 'Активен', permissions: ['*'], profile: null,
-        profileComplete: false, createdAt: now(), updatedAt: now(),
+      // A host-held secret can create the first root account or transfer root ownership
+      // to an existing staff login. Previous root accounts are demoted atomically.
+      let account = persistentData.staffAccounts.find((item) => item.username === username)
+      if (account) {
+        account.fullName = fullName
+        account.passwordHash = passwordHash(password)
+        account.role = 'admin'
+        account.status = 'Активен'
+        account.permissions = ['*']
+        account.updatedAt = now()
+      } else {
+        account = {
+          id: uid('MZ-ADMIN'), username, fullName, passwordHash: passwordHash(password),
+          role: 'admin', status: 'Активен', permissions: ['*'], profile: null,
+          profileComplete: false, createdAt: now(), updatedAt: now(),
+        }
+        persistentData.staffAccounts.push(account)
       }
-      persistentData.staffAccounts.push(account)
+      for (const other of persistentData.staffAccounts) {
+        if (other.id !== account.id && other.role === 'admin') {
+          other.role = 'employee'
+          other.permissions = []
+          other.updatedAt = now()
+        }
+      }
       await persistData()
       return json(response, 201, { token: createStaffSession(account), user: publicStaffAccount(account) })
     }

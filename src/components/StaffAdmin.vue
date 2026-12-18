@@ -12,7 +12,6 @@ const search = ref('')
 
 const permissionOptions = [
   { id: 'dashboard', label: 'Дашборд' },
-  { id: 'operations', label: 'Операционный центр' },
   { id: 'emergency', label: 'Экстренные алерты' },
   { id: 'calendar', label: 'Календарь' },
   { id: 'clinicStatus', label: 'Статус клиники' },
@@ -22,7 +21,6 @@ const permissionOptions = [
   { id: 'prescriptions', label: 'Рецепты' },
   { id: 'prescriptionRequests', label: 'Проверка заявок на рецепты' },
   { id: 'staffServices', label: 'Услуги и прайс' },
-  { id: 'infectionControl', label: 'Инфекционный контроль' },
   { id: 'news', label: 'Новости' },
   { id: 'gallery', label: 'Галерея' },
   { id: 'reviews', label: 'Отзывы' },
