@@ -197,7 +197,108 @@ async function handleApiRequest(request, response, url) {
   const method = request.method || 'GET'
 
   try {
-    if (method === 'POST' && pathname === '/api/staff/bootstrap-admin') {
+    if (method === 'GET' && pathname === '/api/staff/discord/login') {
+      const clientId = String(process.env.DISCORD_CLIENT_ID || '').trim()
+      if (!clientId) {
+        response.writeHead(302, { Location: '/#staff?discord_error=' + encodeURIComponent('Вход через Discord не настроен на сервере.') })
+        response.end()
+        return
+      }
+      const proto = request.headers['x-forwarded-proto'] || 'https'
+      const host = request.headers['x-forwarded-host'] || request.headers.host
+      const redirectUri = `${proto}://${host}/api/staff/discord/callback`
+      const authUrl = 'https://discord.com' + '/api/oauth2/authorize?client_id=' + encodeURIComponent(clientId) + '&redirect_uri=' + encodeURIComponent(redirectUri) + '&response_type=code&scope=identify'
+      response.writeHead(302, { Location: authUrl })
+      response.end()
+      return
+    }
+
+    if (method === 'GET' && pathname === '/api/staff/discord/callback') {
+      const code = url.searchParams.get('code')
+      const clientId = String(process.env.DISCORD_CLIENT_ID || '').trim()
+      const clientSecret = String(process.env.DISCORD_CLIENT_SECRET || '').trim()
+      const botToken = String(process.env.DISCORD_BOT_TOKEN || '').trim()
+      const guildId = String(process.env.DISCORD_GUILD_ID || '').trim()
+      const allowedRoles = String(process.env.DISCORD_STAFF_ROLE_ID || '').split(',').map((r) => r.trim()).filter(Boolean)
+
+      const failRedirect = (msg) => {
+        response.writeHead(302, { Location: '/#staff?discord_error=' + encodeURIComponent(msg) })
+        response.end()
+      }
+
+      if (!code || !clientId || !clientSecret || !botToken || !guildId || !allowedRoles.length) {
+        return failRedirect('Неверная конфигурация Discord на сервере.')
+      }
+
+      const proto = request.headers['x-forwarded-proto'] || 'https'
+      const host = request.headers['x-forwarded-host'] || request.headers.host
+      const redirectUri = `${proto}://${host}/api/staff/discord/callback`
+
+      const tokenRes = await fetch('https://discord.com' + '/api/oauth2/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirectUri,
+        }),
+      })
+      if (!tokenRes.ok) return failRedirect('Не удалось подтвердить вход через Discord.')
+      const tokenData = await tokenRes.json()
+
+      const userRes = await fetch('https://discord.com' + '/api/users/@me', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      })
+      if (!userRes.ok) return failRedirect('Не удалось получить профиль Discord.')
+      const discordUser = await userRes.json()
+
+      const memberRes = await fetch('https://discord.com' + '/api/guilds/' + encodeURIComponent(guildId) + '/members/' + encodeURIComponent(discordUser.id), {
+        headers: { Authorization: `Bot ${botToken}` },
+      })
+      if (!memberRes.ok) return failRedirect('Вы не состоите на Discord-сервере госпиталя.')
+      const member = await memberRes.json()
+
+      const userRoles = Array.isArray(member.roles) ? member.roles : []
+      if (!allowedRoles.some((roleId) => userRoles.includes(roleId))) {
+        return failRedirect('Доступ закрыт: у вас нет роли сотрудника на сервере Discord.')
+      }
+
+      const username = `ds_${discordUser.id}`
+      const displayName = String(member.nick || discordUser.global_name || discordUser.username || 'Сотрудник').trim()
+      const avatarUrl = discordUser.avatar ? 'https://discordapp.com' + '/avatars/' + discordUser.id + '/' + discordUser.avatar + '.png' : ''
+
+      let account = persistentData.staffAccounts.find((item) => item.username === username || item.discordId === discordUser.id)
+      if (!account) {
+        account = {
+          id: uid('MZ-DS'),
+          discordId: discordUser.id,
+          username,
+          fullName: displayName,
+          passwordHash: '',
+          role: 'employee',
+          status: 'Активен',
+          permissions: [],
+          profile: avatarUrl ? { fullName: displayName, avatar: avatarUrl } : null,
+          profileComplete: false,
+          createdAt: now(),
+          updatedAt: now(),
+        }
+        persistentData.staffAccounts.push(account)
+      } else {
+        if (account.status === 'Заблокирован') return failRedirect('Ваша учётная запись заблокирована администратором.')
+        account.status = 'Активен'
+        account.updatedAt = now()
+      }
+
+      await persistData()
+      const sessionToken = createStaffSession(account)
+      response.writeHead(302, { Location: `/#staff?discord_token=${encodeURIComponent(sessionToken)}` })
+      response.end()
+      return
+    }
+  if (method === 'POST' && pathname === '/api/staff/bootstrap-admin') {
       const body = await readJson(request)
       if (!ADMIN_BOOTSTRAP_CODE) return json(response, 503, { error: 'Выдача прав владельца не настроена хостингом. Задайте MZ_OWNER_SETUP_KEY в переменных окружения.' })
       if (String(body.bootstrapCode || '') !== ADMIN_BOOTSTRAP_CODE) return json(response, 403, { error: 'Неверный секрет владельца сайта.' })

@@ -392,3 +392,17 @@ export async function logoutStaffSession() {
   }
   clearSession()
 }
+export async function completeDiscordLogin(token) {
+  if (!token) return { error: 'Токен авторизации Discord не получен.' }
+  try {
+    const result = await apiRequest('/api/staff/me', { token })
+    saveSession({ token, user: result.user })
+    const staff = toStaffProfile(result.user)
+    if (staff.profileComplete) storeStaffProfile(staff)
+    return { account: { ...result.user, publicProfile: staff } }
+  } catch (error) {
+    clearSession()
+    return { error: error.message || 'Не удалось войти через Discord.' }
+  }
+}
+

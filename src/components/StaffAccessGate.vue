@@ -1,7 +1,8 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import {
   bootstrapAdminAccount,
+  completeDiscordLogin,
   loginStaffAccount,
   registerStaffAccount,
   saveStaffProfile,
@@ -36,6 +37,35 @@ function switchMode(value) {
   error.value = ''
   success.value = ''
 }
+
+function loginWithDiscord() {
+  window.location.href = '/api/staff/discord/login'
+}
+
+onMounted(async () => {
+  const hash = window.location.hash || ''
+  const queryIndex = hash.indexOf('?')
+  if (queryIndex === -1) return
+  const params = new URLSearchParams(hash.slice(queryIndex + 1))
+  const discordError = params.get('discord_error')
+  const discordToken = params.get('discord_token')
+  if (discordError || discordToken) {
+    window.history.replaceState(null, '', window.location.pathname + hash.slice(0, queryIndex))
+  }
+  if (discordError) {
+    error.value = discordError
+    return
+  }
+  if (discordToken) {
+    busy.value = true
+    const result = await completeDiscordLogin(discordToken)
+    busy.value = false
+    if (result.error) { error.value = result.error; return }
+    const session = result.account
+    if (session?.profileComplete && session.publicProfile) emit('authenticated', session.publicProfile)
+    else if (session) beginProfile(session)
+  }
+})
 
 function beginProfile(session) {
   pendingId.value = session.id
@@ -135,6 +165,9 @@ async function completeProfile() {
         <div class="staffAccessCardHead"><span class="staffAccessCardIcon">✚</span><div><small>STAFF AUTHENTICATION</small><h2>{{ mode==='login' ? 'Вход для сотрудников' : mode==='register' ? 'Регистрация сотрудника' : 'Первичная настройка администратора' }}</h2><p>{{ mode==='login' ? 'Войдите в личную учётную запись госпиталя.' : mode==='register' ? 'Создайте аккаунт и дождитесь выдачи доступа администратором.' : 'Создайте единственную главную учётную запись клиники.' }}</p></div></div>
 
         <form v-if="mode==='login'" class="staffAccessForm" @submit.prevent="submitLogin">
+<button class="staffAccessPrimary" type="button" style="background:#5865F2;border-color:#5865F2;color:#fff" :disabled="busy" @click="loginWithDiscord">
+  Войти через Discord
+</button>
           <label>Логин<input v-model="loginForm.username" autocomplete="username" required placeholder="Ваш логин"/></label>
           <label>Пароль<input v-model="loginForm.password" type="password" autocomplete="current-password" required placeholder="Ваш пароль"/></label>
           <p v-if="localMode" class="staffAccessHint">Сайт работает без серверного API: учётные записи хранятся только в этом браузере и не синхронизируются с другими устройствами.</p>
