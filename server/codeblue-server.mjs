@@ -29,15 +29,51 @@ const mimeTypes = {
 
 const dataDir = resolve(process.env.MZ_DATA_DIR || fileURLToPath(new URL('../data/', import.meta.url)))
 const dataFile = resolve(dataDir, 'mount-zonah-data.json')
+const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '')
+const SUPABASE_SERVICE_KEY = String(process.env.SUPABASE_SERVICE_KEY || '')
+const STORAGE_KEY = 'mount-zonah-state'
+
 let persistentData = { staffAccounts: [], prescriptionRequests: [], patientCards: [] }
 let persistQueue = Promise.resolve()
 const staffSessions = new Map()
 
-async function loadPersistentData() {
-  // The runtime data directory is separate from src/data (the versioned app catalog).
-  // Create it on first boot so a clean Render deployment never fails because /data is absent.
-  await mkdir(dataDir, { recursive: true })
+function supabaseHeaders() {
+  return {
+    'apikey': SUPABASE_SERVICE_KEY,
+    'Authorization': `Bearer ${SUPABASE_SERVICE_KEY}`,
+    'Content-Type': 'application/json',
+    'Prefer': 'resolution=merge-duplicates',
+  }
+}
 
+async function loadPersistentData() {
+  if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_storage?key=eq.${STORAGE_KEY}&select=value`, {
+        headers: supabaseHeaders(),
+      })
+      if (!res.ok) throw new Error(`Supabase HTTP ${res.status}: ${await res.text()}`)
+      const rows = await res.json()
+      const parsed = rows?.[0]?.value
+      if (parsed && typeof parsed === 'object') {
+        persistentData = {
+          staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : [],
+          prescriptionRequests: Array.isArray(parsed.prescriptionRequests) ? parsed.prescriptionRequests : [],
+          patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : [],
+        }
+        console.log(`[Mount Zonah] Loaded from Supabase: ${persistentData.staffAccounts.length} staff, ${persistentData.prescriptionRequests.length} rx, ${persistentData.patientCards.length} patients.`)
+        return
+      }
+      await persistData()
+      console.log('[Mount Zonah] Initialized fresh Supabase record.')
+      return
+    } catch (error) {
+      console.error('[Mount Zonah] Supabase load failed:', error)
+      throw error
+    }
+  }
+
+  await mkdir(dataDir, { recursive: true })
   try {
     const parsed = JSON.parse(await readFile(dataFile, 'utf8'))
     persistentData = {
@@ -45,26 +81,39 @@ async function loadPersistentData() {
       prescriptionRequests: Array.isArray(parsed.prescriptionRequests) ? parsed.prescriptionRequests : [],
       patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : [],
     }
-    console.log(`[Mount Zonah] Loaded persistent data: ${persistentData.staffAccounts.length} staff, ${persistentData.prescriptionRequests.length} prescription requests, ${persistentData.patientCards.length} patient cards.`)
+    console.log(`[Mount Zonah] Loaded local file: ${persistentData.staffAccounts.length} staff.`)
   } catch (error) {
     if (error?.code === 'ENOENT') {
       await writeFile(dataFile, JSON.stringify(persistentData, null, 2), 'utf8')
-      console.log(`[Mount Zonah] Created fresh data store at ${dataFile}`)
       return
     }
-    // Do not silently overwrite a malformed existing file: preserve it for recovery.
-    console.error('[Mount Zonah] Could not read data file:', error)
     throw error
   }
 }
 
 function persistData() {
   persistQueue = persistQueue.catch(() => {}).then(async () => {
+    if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_storage`, {
+        method: 'POST',
+        headers: supabaseHeaders(),
+        body: JSON.stringify({
+          key: STORAGE_KEY,
+          value: persistentData,
+          updated_at: new Date().toISOString(),
+        }),
+      })
+      if (!res.ok) {
+        console.error('[Mount Zonah] Supabase save error:', await res.text())
+      }
+      return
+    }
     await mkdir(dataDir, { recursive: true })
     await writeFile(dataFile, JSON.stringify(persistentData, null, 2), 'utf8')
   })
   return persistQueue
 }
+
 
 function json(response, status, payload) {
   response.writeHead(status, {
