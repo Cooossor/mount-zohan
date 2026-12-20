@@ -585,10 +585,18 @@ if (method === 'GET' && pathname === '/api/clinic-state') {
         }
       }
 
-      return json(response, 200, { ok: true })
+                return json(response, 200, { ok: true })
     }
 
+    json(response, 404, { error: `API route not found: ${method} ${pathname}` })
+  } catch (error) {
+    const status = error instanceof SyntaxError ? 400 : String(error?.message || '').includes('Слишком большой') ? 413 : 500
+    json(response, status, { error: status === 500 ? 'Внутренняя ошибка сервера.' : error.message })
+  }
+}
+
 await loadPersistentData()
+
 
 const httpServer = createServer(async (request, response) => {
   const url = new URL(request.url || '/', 'http://localhost')
