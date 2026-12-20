@@ -536,26 +536,57 @@ if (method === 'GET' && pathname === '/api/clinic-state') {
   return json(response, 200, { clinicState: persistentData.clinicState || {} })
 }
 
-if (method === 'POST' && pathname === '/api/clinic-state') {
-  const body = await readJson(request)
-  const key = String(body.key || '').trim()
-  if (!key || key.length > 100 || body.value === undefined) {
-    return json(response, 400, { error: 'Некорректные данные состояния.' })
-  }
-  if (!persistentData.clinicState || typeof persistentData.clinicState !== 'object') {
-    persistentData.clinicState = {}
-  }
-  persistentData.clinicState[key] = body.value
-  await persistData()
-  broadcast({ type: 'CLINIC_STATE_UPDATED', key, value: body.value })
-  return json(response, 200, { ok: true })
-}
-    json(response, 404, { error: `API route not found: ${method} ${pathname}` })
-  } catch (error) {
-    const status = error instanceof SyntaxError ? 400 : String(error?.message || '').includes('Слишком большой') ? 413 : 500
-    json(response, status, { error: status === 500 ? 'Внутренняя ошибка сервера.' : error.message })
-  }
-}
+ if (method === 'POST' && pathname === '/api/clinic-state') {
+      const body = await readJson(request)
+      const key = String(body.key || '').trim()
+      if (!key || key.length > 100 || body.value === undefined) {
+        return json(response, 400, { error: 'Некорректные данные состояния.' })
+      }
+      if (!persistentData.clinicState || typeof persistentData.clinicState !== 'object') {
+        persistentData.clinicState = {}
+      }
+
+      const prevValue = persistentData.clinicState[key]
+      persistentData.clinicState[key] = body.value
+      await persistData()
+      broadcast({ type: 'CLINIC_STATE_UPDATED', key, value: body.value })
+
+      const webhookUrl = String(process.env.DISCORD_APPOINTMENTS_WEBHOOK || '').trim()
+      if (webhookUrl && key.includes('appointments') && Array.isArray(body.value)) {
+        const prevIds = new Set(Array.isArray(prevValue) ? prevValue.map((a) => a?.id) : [])
+        const newItems = body.value.filter((a) => a && a.id && !prevIds.has(a.id))
+        for (const item of newItems) {
+          const patient = item.patientName || item.name || item.fullName || 'Не указано'
+          const phone = item.phone || item.contact || 'Не указан'
+          const doctor = item.doctorName || item.doctor || item.specialist || 'Любой свободный специалист'
+          const date = item.date || 'Не указана'
+          const time = item.time || item.slot || ''
+          const reason = String(item.reason || item.complaint || item.service || item.comment || 'Без описания').slice(0, 500)
+
+          fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              embeds: [{
+                title: '🩺 Новая запись на приём',
+                color: 0x38bdf8,
+                fields: [
+                  { name: 'Пациент', value: String(patient), inline: true },
+                  { name: 'Телефон', value: String(phone), inline: true },
+                  { name: 'Врач / Специалист', value: String(doctor), inline: false },
+                  { name: 'Дата и время', value: `${date}${time ? ` в ${time}` : ''}`, inline: true },
+                  { name: 'Причина / Жалоба', value: reason, inline: false },
+                ],
+                footer: { text: 'Mount Zonah Medical Center' },
+                timestamp: new Date().toISOString(),
+              }],
+            }),
+          }).catch((err) => console.error('[Discord Webhook Error]', err))
+        }
+      }
+
+      return json(response, 200, { ok: true })
+    }
 
 await loadPersistentData()
 
